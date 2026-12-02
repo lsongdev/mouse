@@ -1,3 +1,4 @@
+import {mouseImage, receiverImages, receiverFilters, supportsUpdate, compareVersion, updatePair, checkFirmwareVersions} from './firmware.mjs';
 import {MappingEditor, isPrimaryClick} from './mapping.mjs';
 import {html, render} from 'https://lsong.org/scripts/react/index.js';
 import {SettingsPanel, DeviceInformation, Diagnostics} from './settings.mjs';
@@ -38,6 +39,15 @@ const toggles = ['split', 'sync', 'ripple', 'snap'];
 let device;
 let baseline;
 let firmware;
+let receiver;
+let receiverVersion;
+let update;
+let updateNote;
+let officialVersions;
+let checkNote;
+let checking = false;
+let pendingVerification;
+
 let trace;
 let busy = false;
 let selectedButton = 3;
@@ -125,7 +135,29 @@ function syncControls() {
       buttonDraft = next;
       syncControls();
     }} />`, byId('mapping-editor'));
-  render(html`<${DeviceInformation} firmware=${firmware} />`, byId('device-info'));
+  const receiverImage = receiverImages.get(receiver?.productId);
+  const differences = [compareVersion(firmware, mouseImage.version),
+    receiverImage && compareVersion(receiverVersion, receiverImage.version)];
+  const canUpdate = !!(connected && receiver?.opened && supportsUpdate(device) && receiverImage &&
+    !!baseline && !busy && !dirty && !pendingVerification && differences.every(result => result <= 0) && differences.some(result => result < 0));
+  const firmwareNote = updateNote ?? (dirty ? '请先保存或撤销当前的配置修改。' :
+    differences.some(result => result > 0) ? '已连接的组件版本高于此升级包，无法使用此包。' :
+    differences.every(result => result === 0) ? '鼠标和接收器已是此升级包的版本。' : undefined);
+  const officialReceiver = officialVersions?.receivers.get(receiver?.productId);
+  const checks = officialVersions ? [
+    compareVersion(firmware, officialVersions.mouse),
+    officialReceiver && compareVersion(receiverVersion, officialReceiver)
+  ] : [];
+  const newerOfficial = officialVersions && (compareVersion(officialVersions.mouse, mouseImage.version) > 0 ||
+    (receiverImage && compareVersion(officialReceiver, receiverImage.version) > 0));
+  const officialStatus = checks.some(result => result < 0) ? '已连接的组件有可用更新。' :
+    checks.length > 0 && checks.every(result => result !== undefined) ? '已连接的组件无需更新。' : checkNote;
+  render(html`<${DeviceInformation} firmware=${firmware} receiverImage=${receiverImage}
+    receiverVersion=${receiverVersion} mouseTarget=${mouseImage.version}
+    busy=${busy} canUpdate=${canUpdate} progress=${update?.progress} note=${firmwareNote}
+    officialVersions=${officialVersions} officialReceiver=${officialReceiver}
+    checkNote=${newerOfficial ? '官方版本高于页面已校验的升级包。' : officialStatus}
+    checking=${checking} onCheck=${checkUpdates} onReceiver=${selectReceiver} onUpdate=${startUpdate} />`, byId('device-info'));
   render(html`<${Diagnostics} connected=${connected} busy=${busy} dirty=${dirty} trace=${trace}
     onRefresh=${() => run(refreshDevice)} />`, byId('diagnostics'));
   apply.disabled = !enabled || !dirty;
@@ -180,9 +212,98 @@ async function refreshDevice() {
   try {
     const version = await readFirmwareVersion(target);
     if (device === target) firmware = version;
+    verifyInstalledVersions();
   } catch {
     if (device === target) firmware = '暂时无法读取';
   }
+}
+
+async function checkUpdates() {
+  if (checking || busy) return;
+  checking = true;
+  officialVersions = undefined;
+  checkNote = '正在检查官方固件清单…';
+  syncControls();
+  try {
+    officialVersions = await checkFirmwareVersions();
+    checkNote = '已读取官方最新版本。';
+  } catch (error) {
+    checkNote = '检查更新失败：' + error.message;
+  } finally {
+    checking = false;
+    syncControls();
+  }
+}
+
+async function selectReceiver() {
+  run(async () => {
+    const selected = await navigator.hid.requestDevice({filters: receiverFilters});
+    if (!selected.length) return;
+    const target = selected.find(candidate => candidate.vendorId === 0x5253 &&
+      receiverImages.has(candidate.productId) && candidate.productName === 'MCHOSE A7 Ultra' && supportsUpdate(candidate));
+    if (!target) throw new Error('未找到匹配的 A7 Ultra 1K 或 8K 接收器。');
+    if (receiver && receiver !== target && receiver.opened) await receiver.close();
+    if (!target.opened) await target.open();
+    receiver = target;
+    receiverVersion = undefined;
+    const version = await readFirmwareVersion(target, {receiver: true});
+    if (receiver === target) receiverVersion = version;
+    verifyInstalledVersions();
+  });
+}
+
+function verifyInstalledVersions() {
+  if (!pendingVerification || !device?.opened || !receiver?.opened ||
+      pendingVerification.receiverId !== receiver.productId) return;
+  const mouseVersionMatches = compareVersion(firmware, mouseImage.version) === 0;
+  const receiverVersionMatches = compareVersion(receiverVersion, receiverImages.get(receiver.productId).version) === 0;
+  if (mouseVersionMatches && receiverVersionMatches) {
+    updateNote = '已读回鼠标和接收器的目标版本，升级确认完成。';
+    pendingVerification = undefined;
+  }
+}
+
+async function startUpdate() {
+  if (busy || !device?.opened || !receiver?.opened || !baseline || pendingVerification ||
+      buildWrites(baseline, readForm()).length) return;
+  const image = receiverImages.get(receiver.productId);
+  const differences = [compareVersion(firmware, mouseImage.version), compareVersion(receiverVersion, image.version)];
+  if (!differences.every(result => result <= 0) || !differences.some(result => result < 0)) return;
+  if (!window.confirm('更新鼠标至 V' + mouseImage.version + '、' + image.name + '至 V' + image.version +
+    '？请在升级期间保持两个设备连接，并让此页面保持打开。')) return;
+  const mouse = device;
+  const dongle = receiver;
+  run(async () => {
+    const controller = new AbortController();
+    update = {controller, progress: [0, 0], targets: [dongle, mouse]};
+    updateNote = '正在下载并校验两个组件的固件…';
+    const preventUnload = event => event.preventDefault();
+    window.addEventListener('beforeunload', preventUnload);
+    syncControls();
+    try {
+      await updatePair(mouse, dongle, {
+        signal: controller.signal,
+        onStage() { update.writing = true; updateNote = '正在写入固件，请保持设备连接。'; syncControls(); },
+        onProgress(index, percent) { update.progress[index] = percent; syncControls(); }
+      });
+      pendingVerification = {receiverId: dongle.productId};
+      firmware = undefined;
+      receiverVersion = undefined;
+      baseline = undefined;
+      updateNote = '两个组件已确认接收固件。设备重启后，请重新读取鼠标和接收器版本。';
+    } catch (error) {
+      if (update.writing) {
+        firmware = undefined;
+        receiverVersion = undefined;
+        baseline = undefined;
+      }
+      updateNote = '升级未完成。' + error.message;
+      throw error;
+    } finally {
+      update = undefined;
+      window.removeEventListener('beforeunload', preventUnload);
+    }
+  });
 }
 
 function clearDevice() {
@@ -263,8 +384,13 @@ form.addEventListener('submit', event => {
 });
 
 navigator.hid?.addEventListener('disconnect', event => {
-  if (event.device !== device) return;
-  clearDevice();
+  const index = update?.targets.indexOf(event.device) ?? -1;
+  if (index >= 0 && update.progress[index] < 100) update.controller.abort(new Error('升级期间设备断开'));
+  if (event.device === receiver) {
+    receiver = undefined;
+    receiverVersion = undefined;
+  } else if (event.device === device) clearDevice();
+  else return;
   syncControls();
 });
 

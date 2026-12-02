@@ -37,11 +37,11 @@ input[type="radio"] { accent-color: var(--color-primary); width: 16px; height: 1
   flex-wrap: wrap;
   gap: 10px;
 }
-.dpi-heading { justify-content: space-between; }
+.dpi-heading { justify-content: space-between; padding-bottom: 12px; }
 .dpi-range, .workspace .dpi-empty { color: var(--color-text-muted); font-size: .875rem; }
-.dpi-options { padding: 12px 0; gap: 12px 20px; }
+.dpi-options { margin-left: auto; justify-content: flex-end; gap: 8px 16px; }
 .dpi-count .select { width: auto; min-width: 68px; }
-.dpi-split { padding-left: 20px; border-left: 1px solid var(--color-border); }
+.dpi-split { padding-left: 16px; border-left: 1px solid var(--color-border); }
 .workspace .dpi-empty {
   border-top: 1px solid var(--color-border);
   padding-top: 12px;
@@ -106,3 +106,14 @@ body[data-dirty] .save .state { color: var(--color-text); }
   .dpi-axis { grid-template-columns: 25px minmax(0, 1fr) 64px; gap: 5px; }
   .dpi-axis .input { padding-inline: 5px; }
 }
+
+.firmware-target {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.firmware-target small { margin-left: 6px; color: var(--color-text-muted); }
+.firmware-target progress { grid-column: 1 / -1; width: 100%; }
+.firmware-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; }

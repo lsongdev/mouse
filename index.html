@@ -45,17 +45,19 @@
   </section>
   <section class="card dpi-card" aria-labelledby="dpi-editor">
     <div class="dpi-heading">
-      <h3 id="dpi-editor">DPI 档位</h3>
-      <span class="dpi-range">200–42,000 DPI</span>
-    </div>
-    <div class="dpi-options">
-      <label for="dpi-count" class="dpi-count">启用档数
-        <select class="input select" id="dpi-count" name="count"></select>
-      </label>
-      <label class="switch dpi-split">
-        <input name="split" type="checkbox" role="switch">
-        <span>独立设置 X / Y</span>
-      </label>
+      <div>
+        <h3 id="dpi-editor">DPI 档位</h3>
+        <span class="dpi-range">200–42,000 DPI</span>
+      </div>
+      <div class="dpi-options">
+        <label for="dpi-count" class="dpi-count">启用档数
+          <select class="input select" id="dpi-count" name="count"></select>
+        </label>
+        <label class="switch dpi-split">
+          <input name="split" type="checkbox" role="switch">
+          <span>独立设置 X / Y</span>
+        </label>
+      </div>
     </div>
     <input name="active" type="hidden">
     <div id="levels" class="dpi-levels"></div>

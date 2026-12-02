@@ -40,7 +40,7 @@ export function decode(view) {
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function readFeature(device, reportId, command, parse) {
+async function readFeature(device, reportId, command, parse, parameters = []) {
   const wireCommand = command ^ 0xff;
   let timer;
   let listener;
@@ -53,7 +53,7 @@ async function readFeature(device, reportId, command, parse) {
     timer = setTimeout(resolve, 150);
   });
   try {
-    await device.sendFeatureReport(reportId, frame(reportId, [command]));
+    await device.sendFeatureReport(reportId, frame(reportId, [command, ...parameters]));
     await ready;
     let error;
     for (let i = 0; i < 5; i++) {
@@ -84,7 +84,7 @@ export function readSettings(device) {
   });
 }
 
-export function readFirmwareVersion(device) {
+export function readFirmwareVersion(device, {receiver = false} = {}) {
   return readFeature(device, 0x11, 0x04, view => {
     const length = view.byteLength > 2 ? view.getUint8(2) ^ 0xff : 0;
     if (!length || length > view.byteLength - 3) throw new Error('固件版本回包长度无效');
@@ -92,7 +92,7 @@ export function readFirmwareVersion(device) {
     const version = String.fromCharCode(...bytes.map(byte => byte ^ 0xff));
     if (!/^V?\d+(\.\d+)+$/i.test(version)) throw new Error('未知的固件版本格式');
     return version;
-  });
+  }, receiver ? [0xaa] : []);
 }
 
 export function buildWrites(current, next) {

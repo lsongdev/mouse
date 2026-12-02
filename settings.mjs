@@ -16,13 +16,36 @@ export function SettingsPanel() {
   `;
 }
 
-export function DeviceInformation({firmware}) {
+export function DeviceInformation({firmware, receiverImage, receiverVersion, mouseTarget, busy, canUpdate, progress, note, checking, checkNote, officialVersions, officialReceiver, onCheck, onReceiver, onUpdate}) {
   return html`
     <section aria-labelledby="device-title">
       <div class="panel-heading"><h2 id="device-title">设备设置</h2><p>查看固件版本和配置无线休眠。</p></div>
       <div class="card identity-card">
-        <h3>固件</h3>
-        <div class="setting-row"><span>鼠标固件版本</span><strong>${firmware ?? '—'}</strong></div>
+        <div class="diagnostic-header">
+          <h3>固件</h3>
+          <button class="button" type="button" disabled=${busy || checking} onClick=${onCheck}>检查更新</button>
+        </div>
+        ${checkNote && html`<p class="field-note" role="status">${checkNote}</p>`}
+        <div class="firmware-target">
+          <span>鼠标本体</span><span>${firmware ?? '—'} <small>升级包 V${mouseTarget}</small>
+            ${officialVersions && html`<small>官方 V${officialVersions.mouse}</small>`}
+            ${officialReceiver && html`<small>官方 V${officialReceiver}</small>`}</span>
+          ${progress && html`<progress max="100" value=${progress[1]} aria-label="鼠标升级进度"></progress>`}
+        </div>
+        <div class="firmware-target">
+          <span>${receiverImage?.name ?? '2.4 GHz 接收器'}</span>
+          <span>${receiverVersion ?? '—'} ${receiverImage && html`<small>升级包 V${receiverImage.version}</small>`}
+            ${officialReceiver && html`<small>官方 V${officialReceiver}</small>`}</span>
+          ${progress && html`<progress max="100" value=${progress[0]} aria-label="接收器升级进度"></progress>`}
+        </div>
+        ${officialVersions && !receiverImage && html`<p class="field-note">官方接收器固件：1K V${officialVersions.receivers.get(0x1021)} · 8K V${officialVersions.receivers.get(0x1020)}</p>`}
+        <p class="field-note" role="status">${note ?? '同时接入鼠标数据线和匹配的接收器后，可检查并升级固件。'}</p>
+        <div class="firmware-actions">
+          <button class="button" type="button" disabled=${busy || !navigator.hid} onClick=${onReceiver}>
+            ${receiverImage ? '重新读取接收器' : '连接接收器'}
+          </button>
+          <button class="button button-primary" type="button" disabled=${!canUpdate} onClick=${onUpdate}>升级固件</button>
+        </div>
       </div>
     </section>
   `;
