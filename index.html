@@ -10,49 +10,85 @@
 <script type="module" src="./app.mjs"></script>
 </head>
 <body class="app">
-<main>
+<main class="workspace">
 <header class="app-header">
-  <div><h1>Mouse</h1><p>Mouse Configurator</p></div>
-  <div class="header-actions">
-    <nav class="tabs" aria-label="配置页面">
-      <button class="tab" type="button" data-panel="dpi" aria-pressed="true">DPI</button>
-      <button class="tab" type="button" data-panel="performance" aria-pressed="false">Performance</button>
-      <button class="tab" type="button" data-panel="settings-panel" aria-pressed="false">Settings</button>
-    </nav>
-    <button id="connect" class="button primary">连接鼠标</button>
+  <div>
+    <h1>Mouse</h1>
+    <p class="device-model">MCHOSE A7 Ultra <span id="profile" hidden></span><span id="connection-state" class="connection-state" hidden></span></p>
+  </div>
+<div class="header-actions">
+<nav class="tabs workspace-nav" aria-label="配置页面">
+  <button class="tab" type="button" data-panel="dpi" aria-controls="dpi" aria-selected="true">指针</button>
+  <button class="tab" type="button" data-panel="mapping" aria-controls="mapping" aria-selected="false">按键</button>
+  <button class="tab" type="button" data-panel="performance" aria-controls="performance" aria-selected="false">响应</button>
+  <button class="tab" type="button" data-panel="settings-panel" aria-controls="settings-panel" aria-selected="false">设置</button>
+</nav>
+  <button id="connect" class="button primary">连接鼠标</button>
   </div>
 </header>
-<section class="card device-toolbar" aria-label="当前设备">
-  <div><strong>MCHOSE A7 Ultra</strong><span class="connection-label">USB</span></div>
-  <div class="profile">板载配置 <strong id="profile">—</strong></div>
-</section>
-<p id="status" class="state" role="status">请用数据线连接 A7 Ultra，然后授权浏览器访问鼠标。</p>
+
+<p id="status" class="operation-status" role="status">请用数据线连接 A7 Ultra，然后授权浏览器访问鼠标。</p>
+<div id="device-info" hidden></div>
 <form id="settings">
 <fieldset id="controls" disabled>
-<section class="card" id="dpi" aria-labelledby="dpi-title">
-  <div class="section-title"><h2 id="dpi-title">DPI 档位</h2><span class="state">200–42,000 DPI</span></div>
-  <div class="dpi-toolbar">
-    <label class="inline">启用档数<select class="select" name="count"></select></label>
-    <label class="inline">当前档位<select class="select" name="active"></select></label>
-    <label class="inline"><input name="split" type="checkbox"> 独立 X / Y</label>
+<section id="dpi" aria-labelledby="dpi-title">
+  <div class="panel-heading">
+    <h2 id="dpi-title">指针</h2>
   </div>
-  <div id="levels" class="levels"></div>
+  <section class="card mode-card" aria-labelledby="mode-title">
+    <h3 id="mode-title">性能模式</h3>
+    <div class="mode-group" role="group" aria-label="性能模式">
+      <button type="button" class="button" data-mode="0" aria-pressed="false">性能</button>
+      <button type="button" class="button" data-mode="1" aria-pressed="false">电竞</button>
+      <button type="button" class="button" data-mode="2" aria-pressed="false">超竞</button>
+    </div>
+    <input name="mode" type="hidden">
+  </section>
+  <section class="card dpi-card" aria-labelledby="dpi-editor">
+    <h3 id="dpi-editor">DPI 档位</h3>
+    <div class="dpi-toolbar">
+      <label class="inline">启用档数<select class="input select" name="count"></select></label>
+      <label class="inline axis-switch"><input name="split" type="checkbox"> 独立设置 X / Y</label>
+    </div>
+    <input name="active" type="hidden">
+    <div id="levels" class="dpi-levels"></div>
+    <p class="field-note" id="dpi-empty">连接鼠标后显示已启用的 DPI 档位。</p>
+    <p class="field-note">每轴 200–42,000 DPI</p>
+  </section>
+  <div class="performance-grid">
+    <section class="card tracking-card" aria-labelledby="tracking-title">
+      <h3 id="tracking-title">追踪</h3>
+      <div class="setting-row"><label for="lod">抬升距离<small>鼠标抬起后停止追踪的高度</small></label><select class="input select" id="lod" name="lod"><option value="">—</option><option value="0">0.7 mm</option><option value="1">1 mm</option><option value="2">2 mm</option></select></div>
+    </section>
+    <section class="card motion-card" aria-labelledby="motion-title">
+      <h3 id="motion-title">轨迹优化</h3>
+      <label class="setting-row toggle switch"><span>移动同步<small>协调传感器采样与上报节奏</small></span><input type="checkbox" role="switch" name="sync"></label>
+      <label class="setting-row toggle switch"><span>波纹控制<small>平滑高速移动时的抖动</small></span><input type="checkbox" role="switch" name="ripple"></label>
+      <label class="setting-row toggle switch"><span>直线修正<small>辅助保持移动方向</small></span><input type="checkbox" role="switch" name="snap"></label>
+    </section>
+  </div>
 </section>
-<section class="card" id="performance" aria-labelledby="performance-title" hidden>
-  <h2 id="performance-title">性能设置</h2>
-  <div class="settings-row"><label for="mode">性能模式</label><select class="select" id="mode" name="mode"><option value="0">性能</option><option value="1">电竞</option><option value="2">超竞</option></select></div>
-  <div class="settings-row"><label for="rate">有线回报率</label><select class="select" id="rate" name="rate"></select></div>
-  <div class="settings-row"><label for="debounce">点击消抖 <small>毫秒</small></label><input class="input" id="debounce" name="debounce" type="number" min="0" max="20" required></div>
-  <div class="settings-row"><label for="lod">抬升距离</label><select class="select" id="lod" name="lod"><option value="0">0.7 mm</option><option value="1">1 mm</option><option value="2">2 mm</option></select></div>
-  <label class="settings-row toggle">移动同步 <input type="checkbox" name="sync"></label>
-  <label class="settings-row toggle">波纹控制 <input type="checkbox" name="ripple"></label>
-  <label class="settings-row toggle">直线修正 <input type="checkbox" name="snap"></label>
+<section id="mapping" aria-labelledby="mapping-title" hidden>
+  <div class="panel-heading"><h2 id="mapping-title">按键</h2><p>选择一个物理按键，再为它分配动作。</p></div>
+  <div id="mapping-editor"></div>
+</section>
+<section id="performance" aria-labelledby="performance-title" hidden>
+  <div class="panel-heading"><h2 id="performance-title">响应</h2></div>
+    <section class="card response-card" aria-labelledby="response-title">
+      <h3 id="response-title">上报与点击</h3>
+      <div class="setting-row"><label for="rate">有线回报率<small>每秒向电脑上报的次数</small></label><select class="input select" id="rate" name="rate"></select></div>
+      <div class="setting-row"><label for="debounce">点击消抖<small>抑制机械按键重复触发</small></label><div class="unit-input"><input class="input" id="debounce" name="debounce" type="number" min="0" max="20" required><span>ms</span></div></div>
+    </section>
+
 </section>
 <div id="settings-panel" hidden></div>
-<div class="save"><span id="changes" class="state">连接后读取设备设置</span><button id="apply" class="button primary" disabled>保存到鼠标</button></div>
 </fieldset>
+<div class="save">
+  <p id="changes" class="state" aria-live="polite">连接后可编辑配置</p>
+  <div class="save-actions"><button id="discard" class="button" type="button" hidden>撤销修改</button><button id="apply" class="button button-primary" disabled>保存到鼠标</button></div>
+</div>
 </form>
-<div id="device-info" hidden></div>
+<div id="diagnostics" hidden></div>
 </main>
 </body>
 </html>

@@ -22,7 +22,13 @@ export function decode(view) {
   const words = offset => Array.from({length: 6}, (_, i) => data[offset + i * 2] | data[offset + i * 2 + 1] << 8);
   const x = words(4);
   const y = words(51);
+  const buttons = {};
+  for (let index = 0; index < 5; index++) {
+    const offset = 20 + 4 * index;
+    buttons['button' + index] = {type: data[offset] & 15, value: data[offset + 1] << 16 | data[offset + 2] << 8 | data[offset + 3]};
+  }
   return {
+    ...buttons,
     profile: data[0], active: data[2] & 15, wirelessDpi: data[1] & 15, rate: data[2] >> 4,
     wirelessRate: data[1] >> 4, dpiReserved: data[3],
     count: data[16], x, y, split: y.every(value => value >= 200 && value <= 42000) &&
@@ -107,7 +113,17 @@ export function buildWrites(current, next) {
       toggle('sync'), 0, 0, changed('mode') ? next.mode + 1 : 0, 0, 0],
     ['lod', 'ripple', 'snap', 'sync', 'mode']]);
   }
-  return writes;
+  const remaps = [];
+  for (let index = 0; index < 5; index++) {
+    const key = 'button' + index;
+    if (!next[key] || !changed(key)) continue;
+    const {type, value} = next[key];
+    const report = [0x12, [0x52, index, 0, type, value >>> 16, value >>> 8 & 255, value & 255], [key]];
+    // Install a replacement primary click before removing an existing one.
+    if ((index === 0 && type === 0) || (type === 1 && value === 1)) remaps.unshift(report);
+    else remaps.push(report);
+  }
+  return writes.concat(remaps);
 }
 
 export async function writeSettings(device, id, bytes) {
