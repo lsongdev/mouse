@@ -1,0 +1,96 @@
+export const rates = [125, 500, 1000, 2000, 4000, 8000];
+export const filter = {vendorId: 0x5253, productId: 0x0011, usagePage: 0xff01, usage: 1};
+
+export function matches(device) {
+  return device.vendorId === filter.vendorId && device.productId === filter.productId &&
+    device.collections.some(c => c.usagePage === filter.usagePage && c.usage === filter.usage &&
+      [0x11, 0x12].every(id => c.featureReports.some(r => r.reportId === id)));
+}
+
+export function frame(reportId, bytes) {
+  const result = new Uint8Array(reportId === 0x12 ? 64 : 20).fill(0xff);
+  result.set(bytes.map(byte => byte ^ 0xff));
+  return result;
+}
+
+export function decode(view) {
+  if (view.byteLength !== 65 || view.getUint8(0) !== 0x12 || view.getUint8(1) !== 0x98) {
+    throw new Error('收到不同命令的回包');
+  }
+  const data = new Uint8Array(view.buffer, view.byteOffset + 2, 63).map(byte => byte ^ 0xff);
+  const sensor = data[17];
+  const words = offset => Array.from({length: 6}, (_, i) => data[offset + i * 2] | data[offset + i * 2 + 1] << 8);
+  const x = words(4);
+  const y = words(51);
+  return {
+    profile: data[0], active: data[2] & 15, wirelessDpi: data[1] & 15, rate: data[2] >> 4,
+    wirelessRate: data[1] >> 4, dpiReserved: data[3],
+    count: data[16], x, y, split: y.every(value => value >= 200 && value <= 42000) &&
+      y.some((value, i) => value !== x[i]),
+    lod: sensor & 3, ripple: !!(sensor & 4), snap: !!(sensor & 8), sync: !!(sensor & 16),
+    mode: sensor & 128 ? (sensor & 64 ? 2 : 1) : 0, debounce: data[18], sleep: data[19]
+  };
+}
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export async function readSettings(device) {
+  let timer;
+  let listener;
+  const ready = new Promise(resolve => {
+    listener = e => {
+      if (e.reportId === 0x13 && e.data.byteLength >= 2 &&
+          e.data.getUint8(0) === 0x1a && e.data.getUint8(1) === 0x98) resolve();
+    };
+    device.addEventListener('inputreport', listener);
+    timer = setTimeout(resolve, 150);
+  });
+  try {
+    await device.sendFeatureReport(0x12, frame(0x12, [0x67]));
+    await ready;
+    let error;
+    for (let i = 0; i < 5; i++) {
+      try {
+        const view = await device.receiveFeatureReport(0x12);
+        const settings = decode(view);
+        const hex = Array.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength),
+          b => b.toString(16).padStart(2, '0')).join(' ');
+        return {settings, hex};
+      } catch (e) {
+        error = e;
+        await delay(35);
+      }
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    device.removeEventListener('inputreport', listener);
+  }
+}
+
+export function buildWrites(current, next) {
+  const writes = [];
+  const changed = key => JSON.stringify(current[key]) !== JSON.stringify(next[key]);
+  if (['count', 'active', 'x', 'y', 'split'].some(changed)) {
+    const words = values => values.flatMap(value => [value & 255, value >> 8]);
+    const wirelessDpi = Math.min(changed('active') ? next.active : current.wirelessDpi, next.count - 1);
+    writes.push([0x12, [0x40, next.active, wirelessDpi, current.dpiReserved, ...words(next.x),
+      next.count, 0xff, ...words(next.y)], ['count', 'active', 'x', 'y']]);
+  }
+  if (changed('rate')) writes.push([0x11, [0x41, next.rate, current.wirelessRate], ['rate']]);
+  if (changed('debounce')) writes.push([0x11, [0x43, next.debounce], ['debounce']]);
+  if (changed('sleep')) writes.push([0x11, [0x0a, Number(next.sleep > 0), next.sleep], ['sleep']]);
+  if (['lod', 'ripple', 'snap', 'sync', 'mode'].some(changed)) {
+    const toggle = key => changed(key) ? next[key] ? 1 : 2 : 0;
+    writes.push([0x11, [0x42, next.lod, toggle('ripple'), toggle('snap'),
+      toggle('sync'), 0, 0, changed('mode') ? next.mode + 1 : 0, 0, 0],
+    ['lod', 'ripple', 'snap', 'sync', 'mode']]);
+  }
+  return writes;
+}
+
+export async function writeSettings(device, id, bytes) {
+  await device.sendFeatureReport(id, frame(id, bytes));
+  await delay(180);
+  return readSettings(device);
+}
