@@ -1,8 +1,8 @@
-import {mouseImage, receiverImages, receiverFilters, supportsUpdate, compareVersion, updatePair, checkFirmwareVersions} from './firmware.mjs?v=3184483';
+import {mouseImage, receiverImages, receiverFilters, supportsUpdate, compareVersion, updatePair, checkFirmwareVersions} from './firmware.mjs?v=readback-1';
 import {MappingEditor} from './mapping.mjs?v=keyboard-action-1';
 import {html, render} from 'https://lsong.org/scripts/react/index.js';
 import {SettingsPanel, DeviceInformation, Diagnostics} from './settings.mjs?v=profiles-rotation-4';
-import {rates, filter, matches, readSettings, readFirmwareVersion, readBatteryLevel, buildWrites, writeSettings, switchProfile, isPrimaryClick} from './protocol.mjs?v=mouse-actions-1';
+import {rates, filter, matches, readSettings, readFirmwareVersion, readBatteryLevel, decodeStatusReport, buildWrites, writeSettings, switchProfile, isPrimaryClick} from './protocol.mjs?v=readback-1';
 
 const byId = id => document.getElementById(id);
 const manualDisconnectKey = 'mouse.manualDisconnect';
@@ -125,6 +125,19 @@ function readForm() {
   return next;
 }
 
+function renderBattery() {
+  byId('battery').hidden = battery === undefined;
+  byId('battery').textContent = battery === undefined ? '' : '电量 ' + battery + '%';
+}
+
+function handleMouseReport(event) {
+  if (event.currentTarget !== device) return;
+  const state = decodeStatusReport(event.reportId, event.data);
+  if (!state) return;
+  battery = state.battery;
+  renderBattery();
+}
+
 function syncControls() {
   const enabled = !!(device?.opened && baseline && !busy);
   byId('controls').disabled = !enabled;
@@ -132,8 +145,7 @@ function syncControls() {
   connect.disabled = busy || !navigator.hid;
   connect.textContent = connected ? '断开连接' : '连接鼠标';
   byId('device-card').hidden = !connected;
-  byId('battery').hidden = battery === undefined;
-  byId('battery').textContent = battery === undefined ? '' : '电量 ' + battery + '%';
+  renderBattery();
   document.body.toggleAttribute('data-connected', connected);
   const split = field('split').checked;
   byId('dpi-empty').hidden = !!baseline;
@@ -215,11 +227,6 @@ function syncControls() {
 
 function show(result) {
   const settings = result.settings;
-  if (settings.count < 1 || settings.count > 6 || settings.active >= settings.count ||
-      settings.lod > 2 || settings.rate >= rates.length || settings.profile > 2 ||
-      settings.x.some(value => value < 200 || value > 42000)) {
-    throw new Error('配置字段超出 A7 Ultra 已知范围');
-  }
   baseline = settings;
   field('rotation').value = Math.abs(settings.rotation) <= 30 ? settings.rotation : 0;
   buttonDraft = Array.from({length: 5}, (_, index) => settings['button' + index]);
@@ -265,7 +272,7 @@ async function refreshDevice() {
     const level = await readBatteryLevel(target);
     if (device === target) battery = level;
   } catch {
-    if (device === target) battery = undefined;
+    // Keep the last valid battery reading until the device disconnects.
   }
 }
 
@@ -358,6 +365,7 @@ async function startUpdate() {
 }
 
 function clearDevice() {
+  device?.removeEventListener('inputreport', handleMouseReport);
   device = undefined;
   baseline = undefined;
   for (const key of keys) field(key).value = '';
@@ -390,6 +398,7 @@ connect.addEventListener('click', () => run(async () => {
 async function openMouse(target) {
   if (!target.opened) await target.open();
   device = target;
+  target.addEventListener('inputreport', handleMouseReport);
 }
 
 async function restoreMouseConnection() {
@@ -442,10 +451,10 @@ form.addEventListener('submit', event => {
     let result = initial;
     for (const [id, bytes, keys] of buildWrites(previous, expected)) {
       if (device !== target) throw new Error('写入期间鼠标已断开。');
-      result = await writeSettings(target, id, bytes);
+      const checked = await writeSettings(target, id, bytes, {profile: previous.profile, expected, keys});
       if (device !== target) return;
-      const mismatch = keys.some(key => JSON.stringify(result.settings[key]) !== JSON.stringify(expected[key]));
-      if (mismatch || result.settings.profile !== previous.profile) {
+      result = checked.result;
+      if (!checked.verified) {
         show(result);
         throw new Error('回读值与请求不一致，已停止后续写入。页面显示鼠标当前配置。');
       }

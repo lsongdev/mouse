@@ -49,12 +49,22 @@ async function download(image, kind, length, signal) {
   return bytes;
 }
 
+export function validatePayloadRecords(payload) {
+  if (!payload.length || payload.length % 57) throw new Error('固件记录长度不完整');
+  const records = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+  for (let offset = 0, address = 0; offset < payload.length; offset += 57, address += 52) {
+    if (records.getUint32(offset, true) !== address || records.getUint8(offset + 4) !== 52) {
+      throw new Error('固件记录的偏移或长度无效');
+    }
+  }
+}
+
 export function makePacket(payload, index) {
   const offset = index * 57;
   const record = payload.subarray(offset, offset + 57);
   if (record.length !== 57) throw new Error('固件记录长度不完整');
   const flags = index === 0 ? 0x80 : offset + 57 === payload.length ? 0x40 : 0;
-  return Uint8Array.of(flags, 0x34, index & 0xff, index >>> 8,
+  return Uint8Array.of(flags, record[4], index & 0xff, index >>> 8,
     ...record.subarray(0, 4), ...record.subarray(5));
 }
 
@@ -132,6 +142,7 @@ export async function updatePair(mouse, receiver, {signal, onProgress, onStage})
     const [offer, payload] = await Promise.all([
       download(image, 'offer', 16, transferSignal), download(image, 'payload', image.length, transferSignal)
     ]);
+    validatePayloadRecords(payload);
     return {device, image, offer, payload};
   })).catch(error => { abort.abort(error); throw error; });
   transferSignal.throwIfAborted();

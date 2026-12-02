@@ -8,6 +8,6 @@ Open the [configurator](https://lsongdev.github.io/mouse/) in desktop Chrome or 
 - **按键** — remap five physical buttons to keyboard, mouse, DPI and media actions, restore individual defaults or disable buttons, and adjust click debounce.
 - **设置** — wireless sleep timeout, firmware version, update checks, paired firmware upgrades and connection diagnostics.
 
-See the [configuration and key mapping protocol](docs/a7-ultra.md) and [firmware upgrade protocol](docs/a7-ultra-firmware.md). Wired reads have been captured on hardware. Writes have been exercised against a simulated device using a captured response and still need hardware validation.
+See the [configuration and key mapping protocol](docs/a7-ultra.md) and [firmware upgrade protocol](docs/a7-ultra-firmware.md). See also the [open-source comparison and hardware captures](docs/a7-ultra-research.md). Wired reads have been captured on hardware. Writes have been exercised against a simulated device using a captured response and still need hardware validation.
 
 For local development, run `python3 -m http.server 8765 --bind 127.0.0.1` and open `http://localhost:8765`. No build step is required.

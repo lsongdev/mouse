@@ -79,6 +79,11 @@ async function readFeature(device, reportId, command, parse, parameters = []) {
 export function readSettings(device) {
   return readFeature(device, 0x12, 0x67, view => {
     const settings = decode(view);
+    if (settings.count < 1 || settings.count > 6 || settings.active >= settings.count ||
+        settings.lod > 2 || settings.rate >= rates.length || settings.profile > 2 ||
+        settings.x.some(value => value < 200 || value > 42000)) {
+      throw new Error('配置字段超出 A7 Ultra 已知范围');
+    }
     const hex = Array.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength),
       byte => byte.toString(16).padStart(2, '0')).join(' ');
     return {settings, hex};
@@ -98,10 +103,22 @@ export function readFirmwareVersion(device, {receiver = false} = {}) {
 
 export function readBatteryLevel(device) {
   return readFeature(device, 0x11, 0x06, view => {
-    const level = view.byteLength >= 13 ? view.getUint8(11) ^ 0xff : 0xff;
+    if (view.byteLength < 13 || (view.getUint16(2, true) ^ 0xffff) !== device.vendorId ||
+        (view.getUint16(4, true) ^ 0xffff) !== device.productId) {
+      throw new Error('设备信息回包的型号标识不匹配');
+    }
+    const level = view.getUint8(11) ^ 0xff;
     if (level > 100) throw new Error('设备未返回有效电量');
     return level;
   });
+}
+
+export function decodeStatusReport(reportId, view) {
+  if (reportId !== 0x13 || view.byteLength < 9 || view.getUint8(0) !== 0x1d) return undefined;
+  const battery = view.getUint8(4) ^ 0xff;
+  const rate = rates[view.getUint8(6) ^ 0xff];
+  if (battery > 100) return undefined;
+  return {battery, rate};
 }
 
 export function isPrimaryClick({type, value}, index) {
@@ -140,10 +157,25 @@ export function buildWrites(current, next) {
   return writes.concat(remaps);
 }
 
-export async function writeSettings(device, id, bytes) {
+export async function writeSettings(device, id, bytes, {profile, expected, keys}) {
   await device.sendFeatureReport(id, frame(id, bytes));
-  await delay(180);
-  return readSettings(device);
+  let latest;
+  let error;
+  for (let attempt = 0; attempt < 3 && device.opened; attempt++) {
+    await delay(attempt === 0 ? 180 : 80);
+    try {
+      latest = await readSettings(device);
+    } catch (cause) {
+      error = cause;
+      continue;
+    }
+    if (latest.settings.profile !== profile) return {result: latest, verified: false};
+    if (keys.every(key => JSON.stringify(latest.settings[key]) === JSON.stringify(expected[key]))) {
+      return {result: latest, verified: true};
+    }
+  }
+  if (latest) return {result: latest, verified: false};
+  throw new Error('写入后未能读到有效配置，请重新读取。', {cause: error});
 }
 
 export async function switchProfile(device, slot) {
