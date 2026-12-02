@@ -104,6 +104,10 @@ export function readBatteryLevel(device) {
   });
 }
 
+export function isPrimaryClick({type, value}, index) {
+  return (index === 0 && type === 0) || (type === 1 && value === 0x010000);
+}
+
 export function buildWrites(current, next) {
   const writes = [];
   const changed = key => JSON.stringify(current[key]) !== JSON.stringify(next[key]);
@@ -130,7 +134,7 @@ export function buildWrites(current, next) {
     const {type, value} = next[key];
     const report = [0x12, [0x52, index, 0, type, value >>> 16, value >>> 8 & 255, value & 255], [key]];
     // Install a replacement primary click before removing an existing one.
-    if ((index === 0 && type === 0) || (type === 1 && value === 1)) remaps.unshift(report);
+    if (isPrimaryClick(next[key], index)) remaps.unshift(report);
     else remaps.push(report);
   }
   return writes.concat(remaps);

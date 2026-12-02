@@ -1,8 +1,8 @@
 import {mouseImage, receiverImages, receiverFilters, supportsUpdate, compareVersion, updatePair, checkFirmwareVersions} from './firmware.mjs?v=3184483';
-import {MappingEditor, isPrimaryClick} from './mapping.mjs';
+import {MappingEditor} from './mapping.mjs?v=keyboard-action-1';
 import {html, render} from 'https://lsong.org/scripts/react/index.js';
 import {SettingsPanel, DeviceInformation, Diagnostics} from './settings.mjs?v=profiles-rotation-4';
-import {rates, filter, matches, readSettings, readFirmwareVersion, readBatteryLevel, buildWrites, writeSettings, switchProfile} from './protocol.mjs?v=profiles-rotation-1';
+import {rates, filter, matches, readSettings, readFirmwareVersion, readBatteryLevel, buildWrites, writeSettings, switchProfile, isPrimaryClick} from './protocol.mjs?v=mouse-actions-1';
 
 const byId = id => document.getElementById(id);
 const manualDisconnectKey = 'mouse.manualDisconnect';

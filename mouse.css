@@ -128,3 +128,18 @@ body[data-dirty] .save .state { color: var(--color-text); }
 @media (max-width: 480px) { .rotation-row { grid-template-columns: 1fr; } }
 
 .workspace-nav a.tab { text-decoration: none; }
+
+.keyboard-action {
+  margin-top: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.keyboard-action-fields, .keyboard-action-footer, .keyboard-modifiers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.keyboard-action-fields, .keyboard-action-footer { margin-top: 8px; }
+.keyboard-action-fields .input { width: 6ch; min-width: 68px; margin-left: 4px; }
+.keyboard-action-footer { justify-content: space-between; }
