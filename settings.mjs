@@ -19,7 +19,7 @@ export function SettingsPanel() {
 export function DeviceInformation({firmware, receiverImage, receiverVersion, mouseTarget, busy, canUpdate, progress, note, checking, checkNote, officialVersions, officialReceiver, onCheck, onReceiver, onUpdate}) {
   return html`
     <section aria-labelledby="device-title">
-      <div class="panel-heading"><h2 id="device-title">设备设置</h2><p>查看固件版本和配置无线休眠。</p></div>
+      <div class="panel-heading"><h2 id="device-title">设备设置</h2></div>
       <div class="card identity-card">
         <div class="diagnostic-header">
           <h3>固件</h3>

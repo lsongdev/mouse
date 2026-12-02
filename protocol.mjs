@@ -33,6 +33,7 @@ export function decode(view) {
     wirelessRate: data[1] >> 4, dpiReserved: data[3],
     count: data[16], x, y, split: y.every(value => value >= 200 && value <= 42000) &&
       y.some((value, i) => value !== x[i]),
+    rotation: data[49] < 128 ? data[49] : data[49] - 256,
     lod: sensor & 3, ripple: !!(sensor & 4), snap: !!(sensor & 8), sync: !!(sensor & 16),
     mode: sensor & 128 ? (sensor & 64 ? 2 : 1) : 0, debounce: data[18], sleep: data[19]
   };
@@ -95,6 +96,14 @@ export function readFirmwareVersion(device, {receiver = false} = {}) {
   }, receiver ? [0xaa] : []);
 }
 
+export function readBatteryLevel(device) {
+  return readFeature(device, 0x11, 0x06, view => {
+    const level = view.byteLength >= 13 ? view.getUint8(11) ^ 0xff : 0xff;
+    if (level > 100) throw new Error('设备未返回有效电量');
+    return level;
+  });
+}
+
 export function buildWrites(current, next) {
   const writes = [];
   const changed = key => JSON.stringify(current[key]) !== JSON.stringify(next[key]);
@@ -107,11 +116,12 @@ export function buildWrites(current, next) {
   if (changed('rate')) writes.push([0x11, [0x41, next.rate, current.wirelessRate], ['rate']]);
   if (changed('debounce')) writes.push([0x11, [0x43, next.debounce], ['debounce']]);
   if (changed('sleep')) writes.push([0x11, [0x0a, Number(next.sleep > 0), next.sleep], ['sleep']]);
-  if (['lod', 'ripple', 'snap', 'sync', 'mode'].some(changed)) {
+  const rotate = Number.isInteger(next.rotation) && Math.abs(next.rotation) <= 30 && changed('rotation');
+  if (rotate || ['lod', 'ripple', 'snap', 'sync', 'mode'].some(changed)) {
     const toggle = key => changed(key) ? next[key] ? 1 : 2 : 0;
     writes.push([0x11, [0x42, next.lod, toggle('ripple'), toggle('snap'),
-      toggle('sync'), 0, 0, changed('mode') ? next.mode + 1 : 0, 0, 0],
-    ['lod', 'ripple', 'snap', 'sync', 'mode']]);
+      toggle('sync'), 0, 0, changed('mode') ? next.mode + 1 : 0, Number(rotate), rotate ? next.rotation & 255 : 0],
+    ['lod', 'ripple', 'snap', 'sync', 'mode', ...(rotate ? ['rotation'] : [])]]);
   }
   const remaps = [];
   for (let index = 0; index < 5; index++) {
@@ -130,4 +140,20 @@ export async function writeSettings(device, id, bytes) {
   await device.sendFeatureReport(id, frame(id, bytes));
   await delay(180);
   return readSettings(device);
+}
+
+export async function switchProfile(device, slot) {
+  if (!Number.isInteger(slot) || slot < 0 || slot > 2) throw new RangeError('板载配置槽必须是 1 至 3');
+  await device.sendFeatureReport(0x11, frame(0x11, [0x58, slot]));
+  let error;
+  for (let attempt = 0; attempt < 3 && device.opened; attempt++) {
+    await delay(180);
+    try {
+      const result = await readSettings(device);
+      if (result.settings.profile === slot) return result;
+    } catch (cause) {
+      error = cause;
+    }
+  }
+  throw new Error('未能确认板载配置 ' + (slot + 1) + ' 已启用，请重新读取。', {cause: error});
 }

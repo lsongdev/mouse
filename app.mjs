@@ -1,10 +1,11 @@
 import {mouseImage, receiverImages, receiverFilters, supportsUpdate, compareVersion, updatePair, checkFirmwareVersions} from './firmware.mjs?v=3184483';
 import {MappingEditor, isPrimaryClick} from './mapping.mjs';
 import {html, render} from 'https://lsong.org/scripts/react/index.js';
-import {SettingsPanel, DeviceInformation, Diagnostics} from './settings.mjs?v=3184483';
-import {rates, filter, matches, readSettings, readFirmwareVersion, buildWrites, writeSettings} from './protocol.mjs?v=3184483';
+import {SettingsPanel, DeviceInformation, Diagnostics} from './settings.mjs?v=profiles-rotation-4';
+import {rates, filter, matches, readSettings, readFirmwareVersion, readBatteryLevel, buildWrites, writeSettings, switchProfile} from './protocol.mjs?v=profiles-rotation-1';
 
 const byId = id => document.getElementById(id);
+const manualDisconnectKey = 'mouse.manualDisconnect';
 render(html`<${SettingsPanel} />`, byId('settings-panel'));
 const form = byId('settings');
 const field = name => form.elements.namedItem(name);
@@ -18,7 +19,9 @@ const tabs = [...document.querySelectorAll('[data-panel]')];
 function selectPanel(id) {
   for (const tab of tabs) {
     const selected = tab.dataset.panel === id;
-    tab.setAttribute('aria-selected', String(selected));
+    tab.classList.toggle('active', selected);
+    if (selected) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
     byId(tab.dataset.panel).hidden = !selected;
   }
   const settings = id === 'settings-panel';
@@ -26,12 +29,22 @@ function selectPanel(id) {
   byId('diagnostics').hidden = !settings;
 }
 
-for (const tab of tabs) {
-  tab.addEventListener('click', () => selectPanel(tab.dataset.panel));
+function renderRoute() {
+  const tab = tabs.find(item => item.hash === location.hash);
+  const current = tab ?? tabs[0];
+  if (!tab) history.replaceState(history.state, '', current.hash);
+  selectPanel(current.dataset.panel);
 }
+
+window.addEventListener('hashchange', renderRoute);
+renderRoute();
 form.addEventListener('invalid', event => {
   const panel = event.target.closest('#dpi, #mapping, #settings-panel');
-  if (panel?.hidden) selectPanel(panel.id);
+  if (!panel?.hidden) return;
+  const tab = tabs.find(item => item.dataset.panel === panel.id);
+  if (!tab) return;
+  selectPanel(panel.id);
+  location.hash = tab.hash;
 }, true);
 
 const keys = ['count', 'active', 'rate', 'debounce', 'sleep', 'lod', 'mode'];
@@ -39,6 +52,7 @@ const toggles = ['split', 'sync', 'ripple', 'snap'];
 let device;
 let baseline;
 let firmware;
+let battery;
 let receiver;
 let receiverVersion;
 let update;
@@ -52,6 +66,24 @@ let trace;
 let busy = false;
 let selectedButton = 3;
 let buttonDraft = [];
+const profileButtons = [...document.querySelectorAll('[data-slot]')];
+
+for (const button of profileButtons) {
+  button.addEventListener('click', () => {
+    if (button.disabled) return;
+    const target = device;
+    const slot = Number(button.dataset.slot);
+    run(async () => {
+      baseline = undefined;
+      const result = await switchProfile(target, slot);
+      if (device !== target) return;
+      show(result);
+      status.textContent = '已读取板载配置 ' + (slot + 1) + '。';
+    });
+  });
+}
+byId('profile-refresh').addEventListener('click', () => run(refreshDevice));
+
 const modeButtons = [...document.querySelectorAll('[data-mode]')];
 
 for (const button of modeButtons) {
@@ -84,6 +116,7 @@ for (const i of levels) {
 
 function readForm() {
   const next = Object.fromEntries(keys.map(key => [key, Number(field(key).value)]));
+  next.rotation = Math.abs(baseline.rotation) <= 30 ? Number(field('rotation').value) : baseline.rotation;
   for (const key of toggles) next[key] = field(key).checked;
   next.x = levels.map(i => i < next.count ? field('x' + i).valueAsNumber : baseline.x[i]);
   const dpiChanged = next.split !== baseline.split || next.x.some((value, i) => value !== baseline.x[i]);
@@ -98,8 +131,9 @@ function syncControls() {
   const connected = !!device?.opened;
   connect.disabled = busy || !navigator.hid;
   connect.textContent = connected ? '断开连接' : '连接鼠标';
-  byId('connection-state').hidden = !connected;
-  byId('connection-state').textContent = 'USB 已连接';
+  byId('device-card').hidden = !connected;
+  byId('battery').hidden = battery === undefined;
+  byId('battery').textContent = battery === undefined ? '' : '电量 ' + battery + '%';
   document.body.toggleAttribute('data-connected', connected);
   const split = field('split').checked;
   byId('dpi-empty').hidden = !!baseline;
@@ -123,6 +157,17 @@ function syncControls() {
     }
   }
   const dirty = !!baseline && buildWrites(baseline, readForm()).length > 0;
+  const rotationAvailable = !!baseline && Math.abs(baseline.rotation) <= 30;
+  field('rotation').disabled = !rotationAvailable;
+  const angle = Number(field('rotation').value);
+  byId('rotation-value').textContent = rotationAvailable ? (angle > 0 ? '+' : '') + angle + '°' : '—';
+  byId('rotation-reset').disabled = !rotationAvailable || angle === 0;
+  byId('profile-refresh').hidden = !!baseline || busy;
+  for (const button of profileButtons) {
+    const selected = baseline?.profile === Number(button.dataset.slot);
+    button.setAttribute('aria-pressed', String(selected));
+    button.disabled = !enabled || dirty || selected;
+  }
   render(html`<${MappingEditor} enabled=${enabled} bindings=${baseline ? buttonDraft : []} selected=${selectedButton}
     onSelect=${index => { selectedButton = index; syncControls(); }}
     onAssign=${binding => {
@@ -164,8 +209,8 @@ function syncControls() {
   discard.hidden = !dirty;
   discard.disabled = !enabled;
   document.body.toggleAttribute('data-dirty', dirty);
-  byId('changes').textContent = busy ? '正在与鼠标通信…' : dirty ? '有未应用的修改' :
-    baseline ? '已与鼠标同步' : '连接后可编辑配置';
+  byId('changes').textContent = busy ? '正在与鼠标通信…' : dirty ? '保存或撤销修改后可切换板载配置' :
+    baseline ? '已与鼠标同步' : '等待读取配置';
 }
 
 function show(result) {
@@ -176,6 +221,7 @@ function show(result) {
     throw new Error('配置字段超出 A7 Ultra 已知范围');
   }
   baseline = settings;
+  field('rotation').value = Math.abs(settings.rotation) <= 30 ? settings.rotation : 0;
   buttonDraft = Array.from({length: 5}, (_, index) => settings['button' + index]);
   for (const key of keys) field(key).value = settings[key];
   for (const key of toggles) field(key).checked = settings[key];
@@ -183,8 +229,6 @@ function show(result) {
     field('x' + i).value = settings.x[i];
     field('y' + i).value = settings.y[i] >= 200 && settings.y[i] <= 42000 ? settings.y[i] : settings.x[i];
   }
-  byId('profile').textContent = '板载配置 ' + (settings.profile + 1);
-  byId('profile').hidden = false;
   trace = result.hex;
 }
 
@@ -208,13 +252,20 @@ async function refreshDevice() {
   const result = await readSettings(target);
   if (device !== target) return;
   show(result);
-  status.textContent = '已读取 MCHOSE A7 Ultra 有线配置。';
+  status.textContent = '';
   try {
     const version = await readFirmwareVersion(target);
     if (device === target) firmware = version;
     verifyInstalledVersions();
   } catch {
     if (device === target) firmware = '暂时无法读取';
+  }
+  if (device !== target) return;
+  try {
+    const level = await readBatteryLevel(target);
+    if (device === target) battery = level;
+  } catch {
+    if (device === target) battery = undefined;
   }
 }
 
@@ -309,10 +360,10 @@ async function startUpdate() {
 function clearDevice() {
   device = undefined;
   baseline = undefined;
-  byId('profile').hidden = true;
   for (const key of keys) field(key).value = '';
   for (const key of toggles) field(key).checked = false;
   firmware = undefined;
+  battery = undefined;
   trace = undefined;
   status.textContent = '鼠标已断开。';
 }
@@ -320,6 +371,7 @@ function clearDevice() {
 connect.addEventListener('click', () => run(async () => {
   if (device?.opened) {
     await device.close();
+    sessionStorage.setItem(manualDisconnectKey, '1');
     clearDevice();
     return;
   }
@@ -330,10 +382,23 @@ connect.addEventListener('click', () => run(async () => {
   }
   const target = selected.find(matches);
   if (!target) throw new Error('未找到 A7 Ultra 的有线配置接口。');
-  await target.open();
-  device = target;
+  await openMouse(target);
+  sessionStorage.removeItem(manualDisconnectKey);
   await refreshDevice();
 }));
+
+async function openMouse(target) {
+  if (!target.opened) await target.open();
+  device = target;
+}
+
+async function restoreMouseConnection() {
+  if (sessionStorage.getItem(manualDisconnectKey)) return;
+  const authorized = (await navigator.hid.getDevices()).filter(matches);
+  if (authorized.length !== 1) return;
+  await openMouse(authorized[0]);
+  await refreshDevice();
+}
 
 form.addEventListener('input', event => {
   if (event.target === field('count')) {
@@ -346,6 +411,11 @@ form.addEventListener('input', event => {
   if (event.target === field('split') && field('split').checked && !baseline.split) {
     for (const i of levels) field('y' + i).value = field('x' + i).value;
   }
+  syncControls();
+});
+
+byId('rotation-reset').addEventListener('click', () => {
+  field('rotation').value = 0;
   syncControls();
 });
 
@@ -362,6 +432,7 @@ form.addEventListener('submit', event => {
   const previous = baseline;
   run(async () => {
     const initial = await readSettings(target);
+    if (device !== target) return;
     if (JSON.stringify(initial.settings) !== JSON.stringify(previous)) {
       show(initial);
       status.textContent = '鼠标配置已在其他位置发生变化，页面已重新读取。请重新编辑后再应用。';
@@ -372,6 +443,7 @@ form.addEventListener('submit', event => {
     for (const [id, bytes, keys] of buildWrites(previous, expected)) {
       if (device !== target) throw new Error('写入期间鼠标已断开。');
       result = await writeSettings(target, id, bytes);
+      if (device !== target) return;
       const mismatch = keys.some(key => JSON.stringify(result.settings[key]) !== JSON.stringify(expected[key]));
       if (mismatch || result.settings.profile !== previous.profile) {
         show(result);
@@ -394,5 +466,6 @@ navigator.hid?.addEventListener('disconnect', event => {
   syncControls();
 });
 
-if (!navigator.hid) status.textContent = '请在桌面版 Chrome 或 Edge 中，通过 HTTPS 或 localhost 打开此页面。';
 syncControls();
+if (navigator.hid) run(restoreMouseConnection);
+else status.textContent = '请在桌面版 Chrome 或 Edge 中，通过 HTTPS 或 localhost 打开此页面。';

@@ -6,26 +6,47 @@
 <meta name="description" content="MCHOSE A7 Ultra 有线鼠标 WebHID 配置工具。">
 <title>Mouse</title>
 <link rel="stylesheet" href="https://lsong.org/stylesheets/index.css">
-<link rel="stylesheet" href="./mouse.css?v=3184483">
-<script type="module" src="./app.mjs?v=3184483"></script>
+<link rel="stylesheet" href="./mouse.css?v=hash-1">
+<script type="module" src="./app.mjs?v=hash-1"></script>
 </head>
 <body class="app">
 <main class="workspace">
 <header class="app-header">
   <div>
     <h1>Mouse</h1>
-    <p class="device-model">MCHOSE A7 Ultra <span id="profile" hidden></span><span id="connection-state" class="connection-state" hidden></span></p>
   </div>
 <div class="header-actions">
 <nav class="tabs workspace-nav" aria-label="配置页面">
-  <button class="tab" type="button" data-panel="dpi" aria-controls="dpi" aria-selected="true">指针</button>
-  <button class="tab" type="button" data-panel="mapping" aria-controls="mapping" aria-selected="false">按键</button>
-  <button class="tab" type="button" data-panel="settings-panel" aria-controls="settings-panel" aria-selected="false">设置</button>
+  <a class="tab active" href="#/pointer" data-panel="dpi" aria-current="page">指针</a>
+  <a class="tab" href="#/buttons" data-panel="mapping">按键</a>
+  <a class="tab" href="#/settings" data-panel="settings-panel">设置</a>
 </nav>
   <button id="connect" class="button primary">连接鼠标</button>
   </div>
 </header>
 
+<section id="device-card" class="card connected-device" aria-label="鼠标状态" hidden>
+  <div class="connected-device-info">
+    <strong>MCHOSE A7 Ultra</strong>
+    <div class="device-meta"><span class="connection-state">USB 已连接</span><span id="battery" hidden></span></div>
+  </div>
+  <div class="profile-toolbar">
+  <span id="profiles-label">板载配置</span>
+  <div class="mode-group" role="group" aria-labelledby="profiles-label">
+    <button class="button" type="button" data-slot="0" aria-label="板载配置 1" aria-pressed="false">1</button>
+    <button class="button" type="button" data-slot="1" aria-label="板载配置 2" aria-pressed="false">2</button>
+    <button class="button" type="button" data-slot="2" aria-label="板载配置 3" aria-pressed="false">3</button>
+  </div>
+  <button class="button" type="button" id="profile-refresh" hidden>重新读取</button>
+</div>
+  <div class="save">
+    <p id="changes" class="state" aria-live="polite">等待读取配置</p>
+    <div class="save-actions">
+      <button id="discard" class="button" type="button" hidden>撤销修改</button>
+      <button id="apply" class="button button-primary" type="submit" form="settings" disabled>保存到鼠标</button>
+    </div>
+  </div>
+</section>
 <p id="status" class="operation-status" role="status">请用数据线连接 A7 Ultra，然后授权浏览器访问鼠标。</p>
 <div id="device-info" hidden></div>
 <form id="settings">
@@ -68,6 +89,14 @@
       <h3 id="tracking-title">追踪与上报</h3>
       <div class="setting-row"><label for="rate">有线回报率<small>每秒向电脑上报的次数</small></label><select class="input select" id="rate" name="rate"></select></div>
       <div class="setting-row"><label for="lod">抬升距离<small>鼠标抬起后停止追踪的高度</small></label><select class="input select" id="lod" name="lod"><option value="">—</option><option value="0">0.7 mm</option><option value="1">1 mm</option><option value="2">2 mm</option></select></div>
+      <div class="setting-row rotation-row">
+        <label for="rotation">旋转校准<small>让指针方向与握鼠角度一致</small></label>
+        <div class="rotation-control">
+          <input class="range" id="rotation" name="rotation" type="range" min="-30" max="30" step="1" value="0">
+          <output id="rotation-value" for="rotation">—</output>
+          <button class="button" id="rotation-reset" type="button">归零</button>
+        </div>
+      </div>
     </section>
     <section class="card motion-card" aria-labelledby="motion-title">
       <h3 id="motion-title">轨迹优化</h3>
@@ -78,7 +107,7 @@
   </div>
 </section>
 <section id="mapping" aria-labelledby="mapping-title" hidden>
-  <div class="panel-heading"><h2 id="mapping-title">按键</h2><p>选择一个物理按键，再为它分配动作。</p></div>
+  <div class="panel-heading"><h2 id="mapping-title">按键</h2></div>
   <div id="mapping-editor"></div>
   <section class="card" aria-labelledby="click-title">
     <h3 id="click-title">点击响应</h3>
@@ -87,10 +116,6 @@
 </section>
 <div id="settings-panel" hidden></div>
 </fieldset>
-<div class="save">
-  <p id="changes" class="state" aria-live="polite">连接后可编辑配置</p>
-  <div class="save-actions"><button id="discard" class="button" type="button" hidden>撤销修改</button><button id="apply" class="button button-primary" disabled>保存到鼠标</button></div>
-</div>
 </form>
 <div id="diagnostics" hidden></div>
 </main>
