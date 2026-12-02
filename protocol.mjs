@@ -34,28 +34,29 @@ export function decode(view) {
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export async function readSettings(device) {
+async function readFeature(device, reportId, command, parse) {
+  const wireCommand = command ^ 0xff;
   let timer;
   let listener;
   const ready = new Promise(resolve => {
     listener = e => {
       if (e.reportId === 0x13 && e.data.byteLength >= 2 &&
-          e.data.getUint8(0) === 0x1a && e.data.getUint8(1) === 0x98) resolve();
+          e.data.getUint8(0) === 0x1a && e.data.getUint8(1) === wireCommand) resolve();
     };
     device.addEventListener('inputreport', listener);
     timer = setTimeout(resolve, 150);
   });
   try {
-    await device.sendFeatureReport(0x12, frame(0x12, [0x67]));
+    await device.sendFeatureReport(reportId, frame(reportId, [command]));
     await ready;
     let error;
     for (let i = 0; i < 5; i++) {
       try {
-        const view = await device.receiveFeatureReport(0x12);
-        const settings = decode(view);
-        const hex = Array.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength),
-          b => b.toString(16).padStart(2, '0')).join(' ');
-        return {settings, hex};
+        const view = await device.receiveFeatureReport(reportId);
+        if (view.byteLength < 2 || view.getUint8(0) !== reportId || view.getUint8(1) !== wireCommand) {
+          throw new Error('收到不同命令的回包');
+        }
+        return parse(view);
       } catch (e) {
         error = e;
         await delay(35);
@@ -66,6 +67,26 @@ export async function readSettings(device) {
     clearTimeout(timer);
     device.removeEventListener('inputreport', listener);
   }
+}
+
+export function readSettings(device) {
+  return readFeature(device, 0x12, 0x67, view => {
+    const settings = decode(view);
+    const hex = Array.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength),
+      byte => byte.toString(16).padStart(2, '0')).join(' ');
+    return {settings, hex};
+  });
+}
+
+export function readFirmwareVersion(device) {
+  return readFeature(device, 0x11, 0x04, view => {
+    const length = view.byteLength > 2 ? view.getUint8(2) ^ 0xff : 0;
+    if (!length || length > view.byteLength - 3) throw new Error('固件版本回包长度无效');
+    const bytes = new Uint8Array(view.buffer, view.byteOffset + 3, length);
+    const version = String.fromCharCode(...bytes.map(byte => byte ^ 0xff));
+    if (!/^V?\d+(\.\d+)+$/i.test(version)) throw new Error('未知的固件版本格式');
+    return version;
+  });
 }
 
 export function buildWrites(current, next) {

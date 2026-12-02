@@ -5,20 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="MCHOSE A7 Ultra 有线鼠标 WebHID 配置工具。">
 <title>Mouse</title>
+<link rel="stylesheet" href="https://lsong.org/stylesheets/index.css">
 <link rel="stylesheet" href="./mouse.css">
 <script type="module" src="./app.mjs"></script>
 </head>
-<body>
+<body class="app">
 <main>
 <header class="app-header">
   <div><h1>Mouse</h1><p>Mouse Configurator</p></div>
   <div class="header-actions">
-    <nav aria-label="配置页面">
+    <nav class="tabs" aria-label="配置页面">
       <button class="tab" type="button" data-panel="dpi" aria-pressed="true">DPI</button>
       <button class="tab" type="button" data-panel="performance" aria-pressed="false">Performance</button>
-      <button class="tab" type="button" data-panel="device" aria-pressed="false">Device</button>
+      <button class="tab" type="button" data-panel="settings-panel" aria-pressed="false">Settings</button>
     </nav>
-    <button id="connect" class="primary">连接鼠标</button>
+    <button id="connect" class="button primary">连接鼠标</button>
   </div>
 </header>
 <section class="card device-toolbar" aria-label="当前设备">
@@ -31,31 +32,27 @@
 <section class="card" id="dpi" aria-labelledby="dpi-title">
   <div class="section-title"><h2 id="dpi-title">DPI 档位</h2><span class="state">200–42,000 DPI</span></div>
   <div class="dpi-toolbar">
-    <label class="inline">启用档数<select name="count"></select></label>
-    <label class="inline">当前档位<select name="active"></select></label>
+    <label class="inline">启用档数<select class="select" name="count"></select></label>
+    <label class="inline">当前档位<select class="select" name="active"></select></label>
     <label class="inline"><input name="split" type="checkbox"> 独立 X / Y</label>
   </div>
   <div id="levels" class="levels"></div>
 </section>
 <section class="card" id="performance" aria-labelledby="performance-title" hidden>
   <h2 id="performance-title">性能设置</h2>
-  <div class="settings-row"><label for="mode">性能模式</label><select id="mode" name="mode"><option value="0">性能</option><option value="1">电竞</option><option value="2">超竞</option></select></div>
-  <div class="settings-row"><label for="rate">有线回报率</label><select id="rate" name="rate"></select></div>
-  <div class="settings-row"><label for="debounce">点击消抖 <small>毫秒</small></label><input id="debounce" name="debounce" type="number" min="0" max="20" required></div>
-  <div class="settings-row"><label for="sleep">休眠时间 <small>分钟 · 0 为从不休眠</small></label><input id="sleep" name="sleep" type="number" min="0" max="60" required></div>
-  <div class="settings-row"><label for="lod">抬升距离</label><select id="lod" name="lod"><option value="0">0.7 mm</option><option value="1">1 mm</option><option value="2">2 mm</option></select></div>
+  <div class="settings-row"><label for="mode">性能模式</label><select class="select" id="mode" name="mode"><option value="0">性能</option><option value="1">电竞</option><option value="2">超竞</option></select></div>
+  <div class="settings-row"><label for="rate">有线回报率</label><select class="select" id="rate" name="rate"></select></div>
+  <div class="settings-row"><label for="debounce">点击消抖 <small>毫秒</small></label><input class="input" id="debounce" name="debounce" type="number" min="0" max="20" required></div>
+  <div class="settings-row"><label for="lod">抬升距离</label><select class="select" id="lod" name="lod"><option value="0">0.7 mm</option><option value="1">1 mm</option><option value="2">2 mm</option></select></div>
   <label class="settings-row toggle">移动同步 <input type="checkbox" name="sync"></label>
   <label class="settings-row toggle">波纹控制 <input type="checkbox" name="ripple"></label>
   <label class="settings-row toggle">直线修正 <input type="checkbox" name="snap"></label>
 </section>
-<div class="save"><span id="changes" class="state">连接后读取设备设置</span><button id="apply" class="primary" disabled>保存到鼠标</button></div>
+<div id="settings-panel" hidden></div>
+<div class="save"><span id="changes" class="state">连接后读取设备设置</span><button id="apply" class="button primary" disabled>保存到鼠标</button></div>
 </fieldset>
 </form>
-<section class="card" id="device" aria-labelledby="device-title" hidden>
-  <div class="section-title"><h2 id="device-title">设备信息</h2><button id="refresh" disabled>重新读取</button></div>
-  <dl><div><dt>设备</dt><dd>MCHOSE A7 Ultra</dd></div><div><dt>连接方式</dt><dd>USB · WebHID</dd></div><div><dt>VID / PID</dt><dd><code>5253:0011</code></dd></div></dl>
-  <details><summary>最近一次配置回包</summary><pre id="trace">连接后显示配置回包。</pre></details>
-</section>
+<div id="device-info" hidden></div>
 </main>
 </body>
 </html>

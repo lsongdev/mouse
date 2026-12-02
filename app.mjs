@@ -1,11 +1,13 @@
-import {rates, filter, matches, readSettings, buildWrites, writeSettings} from './protocol.mjs';
+import {html, render} from 'https://lsong.org/scripts/react/index.js';
+import {SettingsPanel, DeviceInformation} from './settings.mjs';
+import {rates, filter, matches, readSettings, readFirmwareVersion, buildWrites, writeSettings} from './protocol.mjs';
 
 const byId = id => document.getElementById(id);
+render(html`<${SettingsPanel} />`, byId('settings-panel'));
 const form = byId('settings');
 const field = name => form.elements.namedItem(name);
 const status = byId('status');
 const connect = byId('connect');
-const refresh = byId('refresh');
 const apply = byId('apply');
 const levels = Array.from({length: 6}, (_, i) => i);
 const tabs = [...document.querySelectorAll('[data-panel]')];
@@ -16,14 +18,14 @@ function selectPanel(id) {
     tab.setAttribute('aria-pressed', String(selected));
     byId(tab.dataset.panel).hidden = !selected;
   }
-  form.hidden = id === 'device';
+  byId('device-info').hidden = id !== 'settings-panel';
 }
 
 for (const tab of tabs) {
   tab.addEventListener('click', () => selectPanel(tab.dataset.panel));
 }
 form.addEventListener('invalid', event => {
-  const panel = event.target.closest('section');
+  const panel = event.target.closest('#dpi, #performance, #settings-panel');
   if (panel?.hidden) selectPanel(panel.id);
 }, true);
 
@@ -31,6 +33,8 @@ const keys = ['count', 'active', 'rate', 'debounce', 'sleep', 'lod', 'mode'];
 const toggles = ['split', 'sync', 'ripple', 'snap'];
 let device;
 let baseline;
+let firmware;
+let trace;
 let busy = false;
 
 function options(select, values, label) {
@@ -42,7 +46,7 @@ options(field('rate'), rates.map((_, i) => i), i => rates[i] + ' Hz');
 for (const i of levels) {
   const row = document.createElement('div');
   row.className = 'level';
-  row.innerHTML = `<span>档 ${i + 1}</span><label>X 轴<input type="number" name="x${i}" min="200" max="42000" required></label><label>Y 轴<input type="number" name="y${i}" min="200" max="42000" required></label>`;
+  row.innerHTML = `<span>档 ${i + 1}</span><label>X 轴<input class="input" type="number" name="x${i}" min="200" max="42000" required></label><label>Y 轴<input class="input" type="number" name="y${i}" min="200" max="42000" required></label>`;
   byId('levels').append(row);
 }
 
@@ -58,7 +62,8 @@ function readForm() {
 function syncControls() {
   const enabled = !!(device?.opened && baseline && !busy);
   byId('controls').disabled = !enabled;
-  refresh.disabled = !device?.opened || busy;
+  render(html`<${DeviceInformation} connected=${!!device?.opened} firmware=${firmware} trace=${trace}
+    busy=${busy} onRefresh=${() => run(refreshDevice)} />`, byId('device-info'));
   connect.disabled = busy || !navigator.hid;
   connect.textContent = device?.opened ? '断开连接' : '连接鼠标';
   document.body.toggleAttribute('data-connected', !!device?.opened);
@@ -89,7 +94,7 @@ function show(result) {
     field('y' + i).value = settings.y[i] >= 200 && settings.y[i] <= 42000 ? settings.y[i] : settings.x[i];
   }
   byId('profile').textContent = '档案 ' + (settings.profile + 1);
-  byId('trace').textContent = result.hex;
+  trace = result.hex;
 }
 
 async function run(action) {
@@ -113,13 +118,20 @@ async function refreshDevice() {
   if (device !== target) return;
   show(result);
   status.textContent = '已读取 MCHOSE A7 Ultra 有线配置。';
+  try {
+    const version = await readFirmwareVersion(target);
+    if (device === target) firmware = version;
+  } catch {
+    if (device === target) firmware = '暂时无法读取';
+  }
 }
 
 function clearDevice() {
   device = undefined;
   baseline = undefined;
   byId('profile').textContent = '—';
-  byId('trace').textContent = '连接后显示最近一次配置回包。';
+  firmware = undefined;
+  trace = undefined;
   status.textContent = '鼠标已断开。';
 }
 
@@ -140,8 +152,6 @@ connect.addEventListener('click', () => run(async () => {
   device = target;
   await refreshDevice();
 }));
-
-refresh.addEventListener('click', () => run(refreshDevice));
 
 form.addEventListener('input', event => {
   if (event.target === field('count')) {
