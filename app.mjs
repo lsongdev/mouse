@@ -1,8 +1,8 @@
-import {mouseImage, receiverImages, receiverFilters, supportsUpdate, compareVersion, updatePair, checkFirmwareVersions} from './firmware.mjs';
+import {mouseImage, receiverImages, receiverFilters, supportsUpdate, compareVersion, updatePair, checkFirmwareVersions} from './firmware.mjs?v=3184483';
 import {MappingEditor, isPrimaryClick} from './mapping.mjs';
 import {html, render} from 'https://lsong.org/scripts/react/index.js';
-import {SettingsPanel, DeviceInformation, Diagnostics} from './settings.mjs';
-import {rates, filter, matches, readSettings, readFirmwareVersion, buildWrites, writeSettings} from './protocol.mjs';
+import {SettingsPanel, DeviceInformation, Diagnostics} from './settings.mjs?v=3184483';
+import {rates, filter, matches, readSettings, readFirmwareVersion, buildWrites, writeSettings} from './protocol.mjs?v=3184483';
 
 const byId = id => document.getElementById(id);
 render(html`<${SettingsPanel} />`, byId('settings-panel'));
