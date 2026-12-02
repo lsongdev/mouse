@@ -20,7 +20,6 @@
 <nav class="tabs workspace-nav" aria-label="配置页面">
   <button class="tab" type="button" data-panel="dpi" aria-controls="dpi" aria-selected="true">指针</button>
   <button class="tab" type="button" data-panel="mapping" aria-controls="mapping" aria-selected="false">按键</button>
-  <button class="tab" type="button" data-panel="performance" aria-controls="performance" aria-selected="false">响应</button>
   <button class="tab" type="button" data-panel="settings-panel" aria-controls="settings-panel" aria-selected="false">设置</button>
 </nav>
   <button id="connect" class="button primary">连接鼠标</button>
@@ -57,7 +56,8 @@
   </section>
   <div class="performance-grid">
     <section class="card tracking-card" aria-labelledby="tracking-title">
-      <h3 id="tracking-title">追踪</h3>
+      <h3 id="tracking-title">追踪与上报</h3>
+      <div class="setting-row"><label for="rate">有线回报率<small>每秒向电脑上报的次数</small></label><select class="input select" id="rate" name="rate"></select></div>
       <div class="setting-row"><label for="lod">抬升距离<small>鼠标抬起后停止追踪的高度</small></label><select class="input select" id="lod" name="lod"><option value="">—</option><option value="0">0.7 mm</option><option value="1">1 mm</option><option value="2">2 mm</option></select></div>
     </section>
     <section class="card motion-card" aria-labelledby="motion-title">
@@ -71,15 +71,10 @@
 <section id="mapping" aria-labelledby="mapping-title" hidden>
   <div class="panel-heading"><h2 id="mapping-title">按键</h2><p>选择一个物理按键，再为它分配动作。</p></div>
   <div id="mapping-editor"></div>
-</section>
-<section id="performance" aria-labelledby="performance-title" hidden>
-  <div class="panel-heading"><h2 id="performance-title">响应</h2></div>
-    <section class="card response-card" aria-labelledby="response-title">
-      <h3 id="response-title">上报与点击</h3>
-      <div class="setting-row"><label for="rate">有线回报率<small>每秒向电脑上报的次数</small></label><select class="input select" id="rate" name="rate"></select></div>
-      <div class="setting-row"><label for="debounce">点击消抖<small>抑制机械按键重复触发</small></label><div class="unit-input"><input class="input" id="debounce" name="debounce" type="number" min="0" max="20" required><span>ms</span></div></div>
-    </section>
-
+  <section class="card" aria-labelledby="click-title">
+    <h3 id="click-title">点击响应</h3>
+    <div class="setting-row"><label for="debounce">点击消抖<small>抑制机械按键重复触发</small></label><div class="unit-input"><input class="input" id="debounce" name="debounce" type="number" min="0" max="20" required><span>ms</span></div></div>
+  </section>
 </section>
 <div id="settings-panel" hidden></div>
 </fieldset>

@@ -29,7 +29,7 @@ for (const tab of tabs) {
   tab.addEventListener('click', () => selectPanel(tab.dataset.panel));
 }
 form.addEventListener('invalid', event => {
-  const panel = event.target.closest('#dpi, #mapping, #performance, #settings-panel');
+  const panel = event.target.closest('#dpi, #mapping, #settings-panel');
   if (panel?.hidden) selectPanel(panel.id);
 }, true);
 
